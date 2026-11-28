@@ -1,0 +1,59 @@
+replicaCount: 2
+image:
+  repository: docker.io/library/futuregram
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+serviceAccount:
+  create: true
+  name: ""
+podAnnotations: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop: ["ALL"]
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 3000
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  host: futuregram.local
+  tls: []
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 50
+networkPolicy:
+  enabled: true
+config:
+  appEnv: development
+  appName: FutureGram
+  logLevel: info
+  featureNotifications: "true"
+secret:
+  create: true
+  databaseUrl: "postgresql://futuregram:change-me@futuregram-db:5432/futuregram"
+probes:
+  startup:
+    enabled: true
+  liveness:
+    enabled: true
+  readiness:
+    enabled: true

@@ -1,0 +1,100 @@
+pipeline {
+  agent any
+  parameters {
+    choice(name: 'ENVIRONMENT', choices: ['Development', 'Testing', 'Production'], description: 'Deployment environment')
+    booleanParam(name: 'DEPLOY', defaultValue: true, description: 'Deploy after a successful build')
+  }
+  environment {
+    IMAGE_NAME = 'futuregram'
+    BUILD_TAG_VERSION = "${env.BUILD_NUMBER}-${env.GIT_COMMIT?.take(7) ?: 'local'}"
+  }
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+  }
+  stages {
+    stage('Checkout') {
+      steps { checkout scm }
+    }
+    stage('Validate') {
+      steps {
+        sh 'test -f app/server.js'
+        sh 'test -f Dockerfile'
+        sh 'test -f helm/futuregram/Chart.yaml'
+        sh 'helm lint helm/futuregram'
+      }
+    }
+    stage('Build') {
+      steps { sh 'cd app && npm install --ignore-scripts' }
+    }
+    stage('Test') {
+      steps { sh 'cd app && npm test' }
+      post {
+        always { junit allowEmptyResults: true, testResults: 'app/test-results.xml' }
+      }
+    }
+    stage('Docker Build') {
+      steps {
+        sh 'docker build -t "${IMAGE_NAME}:${BUILD_TAG_VERSION}" -t "${IMAGE_NAME}:latest" .'
+      }
+    }
+    stage('Docker Validation') {
+      steps {
+        sh 'docker run --rm "${IMAGE_NAME}:${BUILD_TAG_VERSION}" node -e "require(\'./server.js\')"'
+      }
+    }
+    stage('Image Tagging') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'registry-credentials', usernameVariable: 'REGISTRY_USER', passwordVariable: 'REGISTRY_PASSWORD')]) {
+          sh 'echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USER" --password-stdin "${DOCKER_REGISTRY}"'
+          sh 'docker tag "${IMAGE_NAME}:${BUILD_TAG_VERSION}" "${DOCKER_REGISTRY}/${REGISTRY_NAMESPACE}/${IMAGE_NAME}:${BUILD_TAG_VERSION}"'
+        }
+      }
+    }
+    stage('Image Push') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'registry-credentials', usernameVariable: 'REGISTRY_USER', passwordVariable: 'REGISTRY_PASSWORD')]) {
+          sh 'docker push "${DOCKER_REGISTRY}/${REGISTRY_NAMESPACE}/${IMAGE_NAME}:${BUILD_TAG_VERSION}"'
+        }
+      }
+    }
+    stage('Production Approval') {
+      when { expression { params.ENVIRONMENT == 'Production' && params.DEPLOY } }
+      steps { input message: 'Approve promotion to the production namespace?' }
+    }
+    stage('Deploy') {
+      when { expression { params.DEPLOY } }
+      steps {
+        script {
+          def namespace = params.ENVIRONMENT.toLowerCase()
+          namespace = "futuregram-" + (namespace == 'development' ? 'dev' : (namespace == 'testing' ? 'test' : 'prod'))
+          def values = "helm/futuregram/values-" + (params.ENVIRONMENT == 'Development' ? 'dev' : (params.ENVIRONMENT == 'Testing' ? 'test' : 'prod')) + ".yaml"
+          withCredentials([file(credentialsId: 'kubeconfig-credentials', variable: 'KUBECONFIG')]) {
+            sh "kubectl get namespace ${namespace} >/dev/null 2>&1 || kubectl create namespace ${namespace}"
+            sh "helm upgrade --install futuregram helm/futuregram --namespace ${namespace} -f ${values} --set image.tag=${BUILD_TAG_VERSION} --wait --atomic"
+          }
+        }
+      }
+    }
+    stage('Application Validation') {
+      when { expression { params.DEPLOY } }
+      steps {
+        script {
+          def namespace = params.ENVIRONMENT.toLowerCase()
+          namespace = "futuregram-" + (namespace == 'development' ? 'dev' : (namespace == 'testing' ? 'test' : 'prod'))
+          sh "kubectl rollout status deployment/futuregram -n ${namespace} --timeout=180s"
+          sh "kubectl get pods,service,ingress -n ${namespace}"
+        }
+      }
+    }
+    stage('Report') {
+      steps {
+        sh 'printf "Environment=%s\\nImage=%s/%s/%s:%s\\n" "${ENVIRONMENT}" "${DOCKER_REGISTRY}" "${REGISTRY_NAMESPACE}" "${IMAGE_NAME}" "${BUILD_TAG_VERSION}"'
+      }
+    }
+  }
+  post {
+    failure { echo "The FutureGram pipeline failed. Inspect the named stage and Jenkins console log." }
+    success { echo "FutureGram pipeline completed successfully." }
+  }
+}

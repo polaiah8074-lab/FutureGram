@@ -1,0 +1,13 @@
+replicaCount: 3
+config:
+  appEnv: production
+  appName: FutureGram
+  logLevel: warn
+  featureNotifications: "true"
+ingress:
+  host: futuregram.example.com
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 50

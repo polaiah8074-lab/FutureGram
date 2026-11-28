@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: futuregram-dev
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: futuregram-test
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: futuregram-prod
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring

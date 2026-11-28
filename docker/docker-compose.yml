@@ -1,0 +1,18 @@
+services:
+  futuregram:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: futuregram:${VERSION:-1.0.0}
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      APP_ENV: development
+      LOG_LEVEL: info
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3

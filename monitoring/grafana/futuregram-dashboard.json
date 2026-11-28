@@ -1,0 +1,11 @@
+{
+  "title": "FutureGram Operations",
+  "schemaVersion": 39,
+  "panels": [
+    {"type": "stat", "title": "Available Replicas", "gridPos": {"x": 0, "y": 0, "w": 6, "h": 5}, "targets": [{"expr": "kube_deployment_status_replicas_available{deployment=\"futuregram\"}"}]},
+    {"type": "timeseries", "title": "Pod CPU", "gridPos": {"x": 6, "y": 0, "w": 9, "h": 5}, "targets": [{"expr": "sum(rate(container_cpu_usage_seconds_total{pod=~\"futuregram.*\",container!=\"POD\",container!=\"\"}[5m])) by (pod)"}]},
+    {"type": "timeseries", "title": "Pod Memory", "gridPos": {"x": 15, "y": 0, "w": 9, "h": 5}, "targets": [{"expr": "sum(container_memory_working_set_bytes{pod=~\"futuregram.*\",container!=\"POD\",container!=\"\"}) by (pod)"}]},
+    {"type": "timeseries", "title": "Container Restarts", "gridPos": {"x": 0, "y": 5, "w": 12, "h": 6}, "targets": [{"expr": "sum(increase(kube_pod_container_status_restarts_total{pod=~\"futuregram.*\"}[15m])) by (pod)"}]},
+    {"type": "stat", "title": "FutureGram Posts", "gridPos": {"x": 12, "y": 5, "w": 12, "h": 6}, "targets": [{"expr": "futuregram_http_posts"}]}
+  ]
+}

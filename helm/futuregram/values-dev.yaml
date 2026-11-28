@@ -1,0 +1,8 @@
+replicaCount: 1
+config:
+  appEnv: development
+  appName: FutureGram
+  logLevel: debug
+  featureNotifications: "true"
+ingress:
+  host: futuregram-dev.local

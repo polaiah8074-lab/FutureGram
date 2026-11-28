@@ -1,0 +1,124 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: futuregram
+  namespace: futuregram-dev
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: futuregram-config
+  namespace: futuregram-dev
+data:
+  APP_ENV: development
+  APP_NAME: FutureGram
+  LOG_LEVEL: info
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: futuregram-secret
+  namespace: futuregram-dev
+type: Opaque
+stringData:
+  DATABASE_URL: postgresql://futuregram:change-me@futuregram-db:5432/futuregram
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: futuregram
+  namespace: futuregram-dev
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: futuregram
+  template:
+    metadata:
+      labels:
+        app: futuregram
+    spec:
+      serviceAccountName: futuregram
+      containers:
+        - name: futuregram
+          image: docker.io/library/futuregram:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: futuregram-config
+            - secretRef:
+                name: futuregram-secret
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            failureThreshold: 30
+            periodSeconds: 2
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: futuregram
+  namespace: futuregram-dev
+spec:
+  type: ClusterIP
+  selector:
+    app: futuregram
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: futuregram
+  namespace: futuregram-dev
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: futuregram-dev.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: futuregram
+                port:
+                  number: 80
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: futuregram
+  namespace: futuregram-dev
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: futuregram
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50

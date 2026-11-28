@@ -1,0 +1,35 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: futuregram-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: futuregram.availability
+      rules:
+        - alert: FutureGramPodUnavailable
+          expr: kube_deployment_status_replicas_available{deployment="futuregram"} < 1
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "FutureGram has no available Pods"
+        - alert: FutureGramHighCPU
+          expr: sum(rate(container_cpu_usage_seconds_total{pod=~"futuregram.*",container!="POD",container!=""}[5m])) by (pod) > 0.45
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "FutureGram Pod CPU usage is high"
+        - alert: FutureGramHighMemory
+          expr: sum(container_memory_working_set_bytes{pod=~"futuregram.*",container!="POD",container!=""}) by (pod) > 220000000
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "FutureGram Pod memory usage is high"
+        - alert: FutureGramContainerRestarts
+          expr: increase(kube_pod_container_status_restarts_total{pod=~"futuregram.*"}[15m]) > 3
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: "FutureGram containers are restarting repeatedly"
